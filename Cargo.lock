@@ -2408,7 +2408,7 @@ checksum = "650eef8c711430f1a879fdd01d4745a7deea475becfb90269c06775983bbf086"
 
 [[package]]
 name = "noko-note"
-version = "0.1.2"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -2429,7 +2429,7 @@ dependencies = [
 
 [[package]]
 name = "noko-note-desktop"
-version = "0.1.2"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "libc",
