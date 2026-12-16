@@ -82,7 +82,7 @@ fn main() {
         .setup(|app| {
             let app_dir = app.path().app_data_dir()?;
             init_logging(&app.path().app_log_dir().unwrap_or_else(|_| app_dir.join("logs")));
-            noko_note::install_whisper_logging();
+            noko_note::install_engine_logging();
 
             let env = |k: &str| std::env::var(k).ok().filter(|v| !v.trim().is_empty());
             let cfg = noko_note::Config {
@@ -90,8 +90,8 @@ fn main() {
                 addr: "127.0.0.1:0".parse()?,
                 data_dir: app_dir.join("data"),
                 models_dir: app_dir.join("models"),
-                whisper_model: env("WHISPER_MODEL").map(PathBuf::from),
-                whisper_lang: env("WHISPER_LANG").unwrap_or_else(|| "ko".into()),
+                transcribe_model: env("TRANSCRIBE_MODEL").map(PathBuf::from),
+                transcribe_lang: env("TRANSCRIBE_LANG").unwrap_or_else(|| "ko".into()),
                 claude_bin: env("CLAUDE_BIN").map(PathBuf::from),
                 claude_model: env("CLAUDE_MODEL"),
             };
@@ -115,7 +115,7 @@ fn main() {
         .build(tauri::generate_context!())
         .expect("Noko-Note를 실행하지 못했습니다")
         .run(|_app, event| {
-            // Whisper 모델이 메모리에 올라온 채로 C++ 정적 소멸자가 돌면 ggml Metal이
+            // 받아쓰기 모델이 메모리에 올라온 채로 C++ 정적 소멸자가 돌면 ggml Metal이
             // 자원 미해제 단언으로 abort한다. 정리할 것이 없으니 소멸자를 건너뛰고 끝낸다.
             #[cfg(target_os = "macos")]
             if let tauri::RunEvent::Exit = event {

@@ -42,14 +42,11 @@ jobs:
         with:
           key: ${{ matrix.target }}
 
-      # whisper.cpp(whisper-rs-sys)는 CMake로 빌드하고, 바인딩 생성에 LLVM(libclang)을 쓴다.
+      # 받아쓰기 엔진 transcribe.cpp(transcribe-cpp-sys)는 CMake로 빌드한다. 바인딩은 미리 만들어져 있어 libclang은 필요 없다.
       - name: Windows 빌드 도구 확인
         if: runner.os == 'Windows'
         shell: pwsh
-        run: |
-          if (-not (Test-Path "C:\Program Files\LLVM\bin\libclang.dll")) { choco install llvm -y --no-progress }
-          "LIBCLANG_PATH=C:\Program Files\LLVM\bin" | Out-File -FilePath $env:GITHUB_ENV -Append
-          cmake --version
+        run: cmake --version
 
       - name: Tauri CLI 설치
         run: cargo install tauri-cli --version 2.12.4 --locked
@@ -173,7 +170,7 @@ jobs:
 
           ### 필요한 것
           - 요약: [Claude Code](https://claude.com/claude-code) 설치 후 앱 안에서 claude.ai 계정 연결
-          - 받아쓰기: 앱 위쪽의 **모델 내려받기**로 Whisper 모델 설치
+          - 받아쓰기: 앱 위쪽의 **모델 내려받기**로 Cohere Transcribe 2 모델 설치
           NOTES
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
             gh release upload "$GITHUB_REF_NAME" files/* --clobber

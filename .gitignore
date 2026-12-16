@@ -1,6 +1,8 @@
 /target
 /data
 /models/*.bin
+/models/*.gguf
+/models/*.part
 .env
 .DS_Store
 /Mp3

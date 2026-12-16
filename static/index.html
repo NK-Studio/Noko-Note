@@ -122,7 +122,7 @@ details summary { cursor: pointer; font-weight: 600; }
 <header>
   <h1>Noko<span>-</span>Note</h1>
   <div class="pills">
-    <span id="whisperPill" class="pill">Whisper 확인 중</span>
+    <span id="sttPill" class="pill">받아쓰기 모델 확인 중</span>
     <span id="claudePill" class="pill">Claude 확인 중</span>
     <button id="loginBtn" class="btn small" hidden>Claude 계정 연결</button>
     <label class="model-pick">요약 모델 <select id="modelSelect" disabled></select></label>
@@ -137,7 +137,7 @@ details summary { cursor: pointer; font-weight: 600; }
   </aside>
 
   <section class="list">
-    <div id="whisperPanel"></div>
+    <div id="sttPanel"></div>
     <div id="channelPanel"></div>
     <div class="section-title" style="margin-top:16px">녹음</div>
     <div id="recordings"></div>
@@ -179,13 +179,13 @@ function fmtDuration(sec) {
   return m ? `${m}분 ${s}초` : `${s}초`;
 }
 
-// ---- Whisper 모델 ----
+// ---- 받아쓰기 모델(Cohere Transcribe 2) ----
 let statusTimer = null;
-function renderWhisper(st) {
-  const w = st.whisper, wp = $('#whisperPill'), panel = $('#whisperPanel');
+function renderTranscriber(st) {
+  const w = st.transcriber, wp = $('#sttPill'), panel = $('#sttPanel');
   const busy = w.state === 'loading' || w.state === 'downloading';
-  const label = { ready: 'Whisper 준비됨', loading: 'Whisper 불러오는 중', downloading: 'Whisper 내려받는 중',
-    missing: 'Whisper 모델 없음', failed: 'Whisper 오류' }[w.state];
+  const label = { ready: '받아쓰기 준비됨', loading: '받아쓰기 모델 불러오는 중', downloading: '받아쓰기 모델 내려받는 중',
+    missing: '받아쓰기 모델 없음', failed: '받아쓰기 모델 오류' }[w.state];
   wp.textContent = label; wp.className = 'pill ' + (w.state === 'ready' ? 'ok' : busy ? '' : 'err');
   // 준비 중이면 2초마다 상태를 다시 확인한다.
   clearTimeout(statusTimer);
@@ -195,7 +195,7 @@ function renderWhisper(st) {
   if (w.state === 'downloading') {
     const pct = w.total ? Math.floor(w.downloaded / w.total * 100) : 0;
     const mb = (n) => (n / 1048576).toFixed(0);
-    panel.innerHTML = `<div class="card"><strong>Whisper 모델 내려받는 중</strong>
+    panel.innerHTML = `<div class="card"><strong>받아쓰기 모델 내려받는 중</strong>
       <div class="meta">${esc(w.model)} · ${mb(w.downloaded)} / ${w.total ? mb(w.total) : '?'} MB (${pct}%)</div>
       <div class="bar"><i style="width:${pct}%"></i></div>
       <div class="hint">창을 닫지 마세요. 끝나면 바로 받아쓰기를 쓸 수 있습니다.</div></div>`;
@@ -207,14 +207,14 @@ function renderWhisper(st) {
       <input type="radio" name="model" value="${m.key}" ${(isWin ? i === 1 : i === 0) ? 'checked' : ''}>
       <span>${esc(m.label)}<br><span class="meta">${esc(m.key)} · 약 ${m.size_mb >= 1000 ? (m.size_mb / 1000).toFixed(1) + 'GB' : m.size_mb + 'MB'}</span></span>
     </label>`).join('');
-  panel.innerHTML = `<div class="card"><strong>받아쓰기에 쓸 Whisper 모델이 필요합니다</strong>
+  panel.innerHTML = `<div class="card"><strong>받아쓰기에 쓸 Cohere Transcribe 2 모델이 필요합니다</strong>
     <div class="hint">한 번만 내려받으면 인터넷 없이 이 컴퓨터에서 받아쓰기합니다.</div>
     ${w.state === 'failed' ? `<div class="error-box">${esc(w.error)}</div>` : ''}
     ${choices}
     <div class="row"><button class="btn primary" id="dlBtn">모델 내려받기</button></div></div>`;
   $('#dlBtn').onclick = async () => {
     const model = document.querySelector('input[name=model]:checked').value;
-    try { await api('/api/whisper/download', { method: 'POST', headers: {'Content-Type': 'application/json'},
+    try { await api('/api/transcriber/download', { method: 'POST', headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({ model }) }); await loadStatus(); } catch (e) { toast(e.message); }
   };
 }
@@ -223,7 +223,7 @@ function renderWhisper(st) {
 async function loadStatus() {
   try {
     const st = await api('/api/status');
-    renderWhisper(st);
+    renderTranscriber(st);
     const cp = $('#claudePill'), c = st.claude;
     if (!c.installed) { cp.textContent = 'Claude CLI 없음'; cp.className = 'pill err'; }
     else if (c.logged_in) {

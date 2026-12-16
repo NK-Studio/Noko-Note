@@ -2,12 +2,12 @@
 
 <img width="1306" height="836" alt="image" src="https://github.com/user-attachments/assets/8271d39e-e24c-48ef-bbc8-fe002bec6f1e" />
 
-음성 파일을 올리면 **로컬 Whisper**로 받아쓰고, **채널(방)마다 정한 요약 컨셉**에 맞춰 **Claude 계정**으로 요약해 주는 로컬 웹 앱입니다. 요약은 화면에서 읽거나 md 파일로 저장하고, Slack·Discord로 보낼 수 있습니다.
+음성 파일을 올리면 **로컬 [Cohere Transcribe 2](https://huggingface.co/CohereLabs/cohere-transcribe-2.0)**로 받아쓰고, **채널(방)마다 정한 요약 컨셉**에 맞춰 **Claude 계정**으로 요약해 주는 로컬 웹 앱입니다. 요약은 화면에서 읽거나 md 파일로 저장하고, Slack·Discord로 보낼 수 있습니다.
 
 **웹 버전**(브라우저)과 **데스크톱 앱**(Tauri 2, Mac·Windows) 두 가지로 쓸 수 있고, 화면과 기능은 같습니다.
 
 ```
-음성 파일 ─▶ 내장 디코더(16kHz 변환) ─▶ Whisper large-v3-turbo (Mac: Metal GPU, VAD)
+음성 파일 ─▶ 내장 디코더(16kHz 변환) ─▶ Cohere Transcribe 2 (transcribe.cpp, Mac: Metal GPU)
           ─▶ 채널 컨셉 + 추가 요청 ─▶ Claude 계정(claude CLI) ─▶ 화면 / md 저장 / Slack·Discord
 ```
 
@@ -29,13 +29,18 @@ Intel Mac용 설치 파일은 제공하지 않습니다(필요하면 소스에�
 | Rust | `rustup` |
 | ffmpeg (선택) | m4a·mp3·wav·flac·ogg는 내장 디코더로 처리. opus·webm 등만 ffmpeg 필요 |
 | Claude Code CLI (claude.ai 계정 로그인) | 앱 화면의 **Claude 계정 연결** 버튼, 또는 `claude auth login --claudeai` |
-| Whisper 모델 | 화면의 **모델 내려받기** 버튼, 또는 아래 명령 |
+| 받아쓰기 모델 (Cohere Transcribe 2 GGUF) | 화면의 **모델 내려받기** 버튼, 또는 아래 명령 |
+| CMake, C++ 컴파일러 | 소스에서 빌드할 때만 필요 (받아쓰기 엔진 transcribe.cpp를 함께 컴파일) |
 
 ```bash
 mkdir -p models
-curl -L -o models/ggml-large-v3-turbo.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo.bin
-curl -L -o models/ggml-silero-v5.1.2.bin https://huggingface.co/ggml-org/whisper-vad/resolve/main/ggml-silero-v5.1.2.bin
+# 정확도 우선 (약 2.2GB, Apple Silicon Mac 권장)
+curl -L -o models/cohere-transcribe-2.0-Q8_0.gguf https://huggingface.co/handy-computer/cohere-transcribe-2.0-gguf/resolve/c5ee570b152bafdede71a08da15a10526d889209/cohere-transcribe-2.0-Q8_0.gguf
+# 가벼움 (약 500MB, Windows·저사양 PC 권장)
+curl -L -o models/cohere-transcribe-2.0-nano-Q8_0.gguf https://huggingface.co/handy-computer/cohere-transcribe-2.0-nano-gguf/resolve/e964315c3683c5c767418452ccce0819f455ac11/cohere-transcribe-2.0-nano-Q8_0.gguf
 ```
+
+Cohere Transcribe 2는 이름 같은 단어 힌트를 받지 않으므로, 채널의 참석자 이름은 받아쓰기가 아니라 요약 단계에서 표기를 바로잡는 데 쓰입니다.
 
 ## 실행 — 웹 버전
 
@@ -104,12 +109,12 @@ API 키 대신, 이 Mac에 claude.ai 계정으로 로그인된 Claude Code CLI�
 | `src/lib.rs` | 설정(`Config`), 모듈 묶음 |
 | `src/main.rs` | 웹 버전 실행 파일 |
 | `src/server.rs` | 웹 서버, API 라우트, 외부 사이트 요청 차단 |
-| `src/models.rs` | Whisper 모델 확인·내려받기·불러오기 |
+| `src/models.rs` | 받아쓰기 모델 확인·내려받기·불러오기 |
 | `src/audio.rs` | 오디오 디코딩(symphonia) + 16kHz 리샘플링, ffmpeg 대체 경로 |
 | `src/tools.rs` | `claude`·`ffmpeg` 실행 파일 찾기(앱에서 PATH가 없을 때 대비) |
 | `src-tauri/` | Tauri 2 데스크톱 앱(창, md 저장, 파일 위치 열기) |
 | `src/pipeline.rs` | 받아쓰기 대기열 → 요약 → md 저장 |
-| `src/transcribe.rs` | whisper-rs 받아쓰기 |
+| `src/transcribe.rs` | Cohere Transcribe 2 받아쓰기 (transcribe-cpp) |
 | `src/summarize.rs` | Claude 계정(claude CLI) 요약, 로그인 상태 확인 |
 | `src/notify.rs` | Slack·Discord 웹훅 전송 (새 메신저는 여기에 추가) |
 | `src/db.rs` | SQLite 저장소 |
@@ -119,9 +124,9 @@ API 키 대신, 이 Mac에 claude.ai 계정으로 로그인된 Claude Code CLI�
 
 | 메서드 | 경로 | 설명 |
 |---|---|---|
-| GET | `/api/status` | Whisper 모델 상태, Claude 계정 로그인 상태, 요약 모델 목록·현재 모델 |
+| GET | `/api/status` | 받아쓰기 모델 상태, Claude 계정 로그인 상태, 요약 모델 목록·현재 모델 |
 | PUT | `/api/settings/summary-model` | 요약 모델 바꾸기 (`{"model": "claude-opus-5-5"}`) |
-| POST | `/api/whisper/download` | 모델 내려받기 (`{"model": "large-v3-turbo"}`) |
+| POST | `/api/transcriber/download` | 모델 내려받기 (`{"model": "cohere-transcribe-2.0-q8_0"}`) |
 | POST | `/api/claude/login` | 브라우저에서 claude.ai 로그인 시작 |
 | GET·POST | `/api/channels` | 채널 목록·생성 |
 | GET·PUT·DELETE | `/api/channels/{id}` | 채널 조회·수정·삭제 |

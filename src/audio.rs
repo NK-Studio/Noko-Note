@@ -1,4 +1,4 @@
-//! 오디오 파일을 Whisper 입력(16kHz 모노 f32)으로 바꾼다.
+//! 오디오 파일을 받아쓰기 엔진 입력(16kHz 모노 f32)으로 바꾼다.
 //!
 //! 먼저 순수 Rust 디코더(symphonia)로 m4a(AAC/ALAC)·mp3·wav·flac·ogg를 처리하므로
 //! ffmpeg가 없는 Windows·Mac에서도 동작한다. symphonia가 못 여는 형식(opus, webm 등)은

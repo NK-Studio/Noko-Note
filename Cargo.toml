@@ -19,12 +19,9 @@ tracing = "0.1.44"
 tracing-subscriber = "0.3.23"
 uuid = { version = "1.29.0", features = ["v4"] }
 
-# Metal GPU 가속은 Mac에서만 켠다. Windows·Linux는 CPU로 받아쓴다.
-[target.'cfg(target_os = "macos")'.dependencies]
-whisper-rs = { version = "0.16", features = ["metal"] }
-
-[target.'cfg(not(target_os = "macos"))'.dependencies]
-whisper-rs = "0.16"
+# Cohere Transcribe 2 실행 엔진(transcribe.cpp, ggml). Mac에서는 Metal GPU를 쓰고,
+# Windows·Linux에서는 metal 기능이 자동으로 꺼져 CPU로 받아쓴다. 아직 0.x라 버전을 고정한다.
+transcribe-cpp = "=0.6.0"
 
 [workspace]
 members = ["src-tauri"]

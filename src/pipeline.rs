@@ -1,4 +1,4 @@
-//! 처리 흐름: 음성 파일 → Whisper 받아쓰기 → 채널 컨셉으로 Claude 요약 → md 파일 저장.
+//! 처리 흐름: 음성 파일 → Cohere Transcribe 2 받아쓰기 → 채널 컨셉으로 Claude 요약 → md 파일 저장.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -8,7 +8,7 @@ use tokio::sync::mpsc;
 
 use crate::db::{Channel, Db, Recording, Status};
 use crate::summarize::{SummaryRequest, Summarizer};
-use crate::models::WhisperSlot;
+use crate::models::ModelSlot;
 use crate::transcribe::Transcriber;
 
 #[derive(Clone)]
@@ -24,12 +24,12 @@ impl Pipeline {
     pub fn start(
         db: Db,
         summarizer: Summarizer,
-        whisper: Arc<WhisperSlot>,
+        models: Arc<ModelSlot>,
         summaries_dir: PathBuf,
     ) -> Pipeline {
         let (tx, rx) = mpsc::unbounded_channel();
         let pipeline = Pipeline { db, summarizer, summaries_dir, transcribe_tx: tx };
-        tokio::spawn(pipeline.clone().transcribe_worker(rx, whisper));
+        tokio::spawn(pipeline.clone().transcribe_worker(rx, models));
         pipeline
     }
 
@@ -65,17 +65,17 @@ impl Pipeline {
     async fn transcribe_worker(
         self,
         mut rx: mpsc::UnboundedReceiver<i64>,
-        whisper: Arc<WhisperSlot>,
+        models: Arc<ModelSlot>,
     ) {
         while let Some(id) = rx.recv().await {
             // 모델을 불러오거나 내려받는 중이면 끝날 때까지 기다린다.
-            while whisper.is_preparing() {
+            while models.is_preparing() {
                 tokio::time::sleep(std::time::Duration::from_secs(1)).await;
             }
-            let result = match whisper.transcriber() {
+            let result = match models.transcriber() {
                 Some(t) => self.transcribe(id, t).await,
                 None => Err(anyhow::anyhow!(
-                    "Whisper 모델이 준비되지 않았습니다. 화면 위쪽에서 모델을 내려받은 뒤 다시 올려 주세요"
+                    "받아쓰기 모델이 준비되지 않았습니다. 화면 위쪽에서 모델을 내려받은 뒤 다시 올려 주세요"
                 )),
             };
             match result {
@@ -90,11 +90,6 @@ impl Pipeline {
 
     async fn transcribe(&self, id: i64, transcriber: Arc<Transcriber>) -> Result<()> {
         let rec = self.db.get_recording(id)?.context("녹음을 찾을 수 없습니다")?;
-        let participants = self
-            .db
-            .get_channel(rec.channel_id)?
-            .map(|c| c.participants)
-            .unwrap_or_default();
         self.db.set_status(id, Status::Transcribing)?;
         self.db.set_progress(id, 0)?;
         tracing::info!(recording_id = id, "받아쓰기 시작: {}", rec.title);
@@ -103,7 +98,7 @@ impl Pipeline {
         let audio = PathBuf::from(&rec.audio_path);
         let transcript = tokio::task::spawn_blocking(move || {
             let mut last = -1;
-            transcriber.transcribe(&audio, &participants, move |p| {
+            transcriber.transcribe(&audio, move |p| {
                 // 진행률이 바뀔 때만 DB에 쓴다.
                 if p != last {
                     last = p;

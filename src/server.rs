@@ -16,7 +16,7 @@ use serde_json::json;
 use tokio::io::AsyncWriteExt;
 
 use crate::db::{self, ChannelInput, Db};
-use crate::models::{WhisperSlot, WhisperStatus};
+use crate::models::{ModelSlot, ModelStatus};
 use crate::notify;
 use crate::pipeline::{self, Pipeline};
 use crate::summarize::{self, Summarizer};
@@ -34,7 +34,7 @@ struct AppState {
     db: Db,
     pipeline: Pipeline,
     summarizer: Summarizer,
-    whisper: Arc<WhisperSlot>,
+    transcriber: Arc<ModelSlot>,
     http: reqwest::Client,
     uploads_dir: PathBuf,
 }
@@ -47,7 +47,7 @@ pub struct Noko {
 }
 
 impl Noko {
-    /// 서버를 띄우고 바로 돌려준다. Whisper 모델은 백그라운드에서 불러온다.
+    /// 서버를 띄우고 바로 돌려준다. 받아쓰기 모델은 백그라운드에서 불러온다.
     pub async fn start(cfg: Config) -> Result<Noko> {
         let uploads_dir = cfg.data_dir.join("uploads");
         let summaries_dir = cfg.data_dir.join("summaries");
@@ -66,18 +66,18 @@ impl Noko {
             })?;
         }
 
-        let whisper = WhisperSlot::new(cfg.models_dir.clone(), cfg.whisper_lang.clone(), cfg.whisper_model.clone());
-        tokio::spawn(whisper.clone().load());
+        let transcriber = ModelSlot::new(cfg.models_dir.clone(), cfg.transcribe_lang.clone(), cfg.transcribe_model.clone());
+        tokio::spawn(transcriber.clone().load());
 
         let summarizer = Summarizer::new(cfg.claude_bin.clone(), cfg.claude_model.clone(), cfg.data_dir.join("claude-work"));
-        let pipeline = Pipeline::start(db.clone(), summarizer.clone(), whisper.clone(), summaries_dir);
+        let pipeline = Pipeline::start(db.clone(), summarizer.clone(), transcriber.clone(), summaries_dir);
         pipeline.resume_unfinished()?;
 
         let state = AppState {
             db,
             pipeline,
             summarizer,
-            whisper,
+            transcriber,
             http: reqwest::Client::builder().user_agent("noko-note").build()?,
             uploads_dir,
         };
@@ -96,7 +96,7 @@ impl Noko {
             .route("/vendor/purify.min.js", get(|| async { javascript(PURIFY_JS) }))
             .route("/api/status", get(status))
             .route("/api/claude/login", post(claude_login))
-            .route("/api/whisper/download", post(download_model))
+            .route("/api/transcriber/download", post(download_model))
             .route("/api/channels", get(list_channels).post(create_channel))
             .route("/api/channels/{id}", get(get_channel).put(update_channel).delete(delete_channel))
             .route("/api/channels/{id}/recordings", get(list_recordings).post(upload_recording))
@@ -254,11 +254,11 @@ fn bad_request(msg: impl Into<String>) -> ApiError {
 
 async fn status(State(s): State<AppState>) -> Json<serde_json::Value> {
     let claude = s.summarizer.auth_status().await;
-    let whisper = s.whisper.status();
+    let transcriber = s.transcriber.status();
     Json(json!({
-        "whisper_ready": matches!(whisper, WhisperStatus::Ready { .. }),
-        "whisper": whisper,
-        "models": s.whisper.choices(),
+        "transcriber_ready": matches!(transcriber, ModelStatus::Ready { .. }),
+        "transcriber": transcriber,
+        "models": s.transcriber.choices(),
         "claude": claude,
         "summary_model": s.summarizer.resolve_model(load_summary_model(&s.db).as_deref()),
         "summary_models": summarize::MODEL_CHOICES,
@@ -271,12 +271,12 @@ struct DownloadInput {
     model: String,
 }
 
-/// 앱 안에서 Whisper 모델을 내려받는다. 진행 상황은 `/api/status`로 확인한다.
+/// 앱 안에서 받아쓰기 모델을 내려받는다. 진행 상황은 `/api/status`로 확인한다.
 async fn download_model(State(s): State<AppState>, Json(input): Json<DownloadInput>) -> ApiResult<StatusCode> {
-    if s.whisper.is_preparing() {
+    if s.transcriber.is_preparing() {
         return Err(bad_request("이미 모델을 준비하는 중입니다"));
     }
-    tokio::spawn(s.whisper.clone().download(s.http.clone(), input.model));
+    tokio::spawn(s.transcriber.clone().download(s.http.clone(), input.model));
     Ok(StatusCode::ACCEPTED)
 }
 

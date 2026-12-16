@@ -6,7 +6,7 @@ use anyhow::Result;
 async fn main() -> Result<()> {
     let _ = dotenvy::dotenv();
     tracing_subscriber::fmt().with_target(false).init();
-    noko_note::install_whisper_logging();
+    noko_note::install_engine_logging();
 
     let cfg = noko_note::Config::from_env()?;
     let _noko = noko_note::Noko::start(cfg).await?;
